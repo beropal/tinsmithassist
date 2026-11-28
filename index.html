@@ -224,7 +224,7 @@ button:disabled{opacity:.4}
 <button class="mb dng" id="mCancel">Отмена</button>
 </div>
 </div></div>
-<div id="cbar" hidden class="prow" style="justify-content:center;margin-top:8px"><button id="flipJ">Сторона</button><button id="delS" class="dng">Удалить отрезок</button><button id="delH" class="dng">Удалить загиб</button><button id="cedok">Готово</button></div>
+<div id="cbar" hidden class="prow" style="justify-content:center;margin-top:8px"><button id="flipJ">Сторона</button><button id="delS" class="dng">Удалить отрезок</button><button id="delH" class="dng">Удалить загиб</button><button id="cundo" class="dng" hidden>Отмена</button><button id="cedok">Готово</button></div>
 <div id="hint0" hidden class="hint">0° — прижато до конца</div>
 <div class="tools2"><button id="rotL">↺</button><button id="rotR">↻</button><button id="mH" aria-label="flip horizontal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><line x1="12" y1="3" x2="12" y2="21" stroke-dasharray="2.5 2"/><path d="M10 6 L3 12 L10 18 Z"/><path d="M14 6 L21 12 L14 18 Z" fill="currentColor" fill-opacity=".35"/></svg></button><button id="mV" aria-label="flip vertical"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12" stroke-dasharray="2.5 2"/><path d="M6 10 L12 3 L18 10 Z"/><path d="M6 14 L12 21 L18 14 Z" fill="currentColor" fill-opacity=".35"/></svg></button><button id="zOut">−</button><button id="zIn">+</button><button id="zFit">⤢</button></div>
 </div>
@@ -634,7 +634,7 @@ function chainSvg(part,o){
 
 function draftCFilled(){const p=draftC.part;return !!(draftC.clr||p.segs.length>1||p.segs[0]!==100||p.hemS||p.hemE||draftC.lists.some(l=>l.c||l.rows.some(r=>r.l||r.q)))}
 function chainSheet(part){return `<svg viewBox="0 0 340 190" style="width:115mm;display:block;margin:1mm 0 2mm">`+chainSvg(part,{col:'#111',acc:'#111',bg:'#fff'})+`</svg>`}
-let axisJ=null,menuEnd=null,autoAxis=false,undoS=[],redoS=[],view={z:1,cx:170,cy:95},viewPre=null,fresh=null;
+let addMark=null,axisJ=null,menuEnd=null,autoAxis=false,undoS=[],redoS=[],view={z:1,cx:170,cy:95},viewPre=null,fresh=null;
 const jIdx=()=>selC?(selC.k==='j'?selC.i:selC.k==='p'?selC.j:-1):-1;
 const sIdx=()=>selC?(selC.k==='s'?selC.i:selC.k==='p'?selC.s:-1):-1;
 function applyView(){const v=view,w=340/v.z,h=190/v.z,e=selC?150:0;v.cx=Math.max(w/2-e,Math.min(340-w/2+e,v.cx));v.cy=Math.max(h/2-e,Math.min(190-h/2+e,v.cy));$('csk').setAttribute('viewBox',`${v.cx-w/2} ${v.cy-h/2} ${w} ${h}`)}
@@ -685,7 +685,7 @@ function fitField(anc,c0,bw,bh,vb,kx,placed,isSel,out,LL){
 }
 function placeInputs(){
   const svg=$('csk'),wr=$('cwrap'),want={iA:null,iL:null,iH:null},anc={};
-  $('cbar').hidden=!selC;$('hint0').hidden=!(selC&&(selC.k==='j'||selC.k==='p'));
+  $('cbar').hidden=!selC;{const fr=!!(selC&&addMark&&selKey()===addMark.key);$('cundo').hidden=!fr;$('delH').hidden=!(selC&&selC.k==='h'&&!fr)}$('hint0').hidden=!(selC&&(selC.k==='j'||selC.k==='p'));
   if(selC){const k=selC.k;
     if(k==='s'){want.iL=labs.s[selC.i];anc.iL=labs.M&&labs.M[selC.i]}
     else if(k==='j'){want.iA=labs.j[selC.i];anc.iA=labs.V&&labs.V[selC.i]}
@@ -705,7 +705,7 @@ const toSketch=()=>{const r=$('cwrap').getBoundingClientRect();window.scrollBy({
 ['iA','iL','iH'].forEach(id=>$(id).addEventListener('focus',()=>{setTimeout(toSketch,60);setTimeout(toSketch,350)}));
 if(window.visualViewport)visualViewport.addEventListener('resize',()=>{const a=document.activeElement;if(a&&a.classList&&a.classList.contains('ovin'))toSketch()});
 function openPop(mode){$('cpop').hidden=false;$('pmenu').hidden=mode!=='menu';setTimeout(()=>{try{$('cpop').scrollIntoView({block:'nearest',behavior:'smooth'})}catch(e){}},30)}
-function closePop(){fresh=null;$('cpop').hidden=true;selC=null;menuEnd=null;drawC()}
+function closePop(){fresh=null;addMark=null;$('cpop').hidden=true;selC=null;menuEnd=null;drawC()}
 function showEd(){
   if(!selC){closePop();return}
   $('cpop').hidden=true;
@@ -717,6 +717,7 @@ function showEd(){
   drawC();
 }
 const selKey=()=>selC?JSON.stringify(selC):'';
+function setAdd(){addMark={n:undoS.length-1,snap:undoS[undoS.length-1],key:selKey()}}
 const isFresh=id=>!!fresh&&fresh.key===selKey()&&!!fresh[id];
 function markFresh(...ids){fresh={key:selKey()};ids.forEach(i=>fresh[i]=true)}
 function focusEd(){const k=selC.k,id=(k==='j'||k==='p')?'iA':k==='s'?'iL':'iH',t=$(id);t.focus();if(isFresh(id))t.select()}
@@ -728,12 +729,12 @@ function addAt(end){
   pushUndo();const P=curC.part;
   if(end==='end'){P.joints.push({a:90,s:1});P.segs.push(50);selC={k:'p',j:P.joints.length-1,s:P.segs.length-1};markFresh('iA','iL')}
   else{P.rot=(P.rot||0)-90;P.joints.unshift({a:90,s:1});P.segs.unshift(50);P.anc=(P.anc||0)+1;if(axisJ!==null)axisJ++;selC={k:'p',j:0,s:0};markFresh('iA','iL')}
-  showEd();focusEd();
+  setAdd();showEd();focusEd();
 }
 const snap=()=>JSON.stringify({part:curC.part,axis:axisJ});
 const updUndo=()=>{$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length};
 function pushUndo(){undoS.push(snap());if(undoS.length>60)undoS.shift();redoS=[];updUndo()}
-function applySnap(t){const o=JSON.parse(t);curC.part=o.part;axisJ=o.axis;selC=null;$('cpop').hidden=true;drawC();updUndo()}
+function applySnap(t){addMark=null;const o=JSON.parse(t);curC.part=o.part;axisJ=o.axis;selC=null;$('cpop').hidden=true;drawC();updUndo()}
 $('undo').onclick=()=>{if(!undoS.length)return;redoS.push(snap());applySnap(undoS.pop())};
 $('redo').onclick=()=>{if(!redoS.length)return;undoS.push(snap());applySnap(redoS.pop())};
 function orientAxis(){
@@ -756,12 +757,12 @@ function symCopy(end){
     P.rot=(P.rot||0)+(th0-chain(P).S[n].th)*180/Math.PI;
   }
   axisJ=n-1;autoAxis=true;orientAxis();
-  selC={k:'j',i:axisJ};markFresh('iA');showEd();focusEd();
+  selC={k:'j',i:axisJ};markFresh('iA');setAdd();showEd();focusEd();
 }
 $('csk').addEventListener('click',e=>{
   const el=e.target.closest('[data-s],[data-j],[data-h],[data-end]');if(!el)return;const d=el.dataset;
   if(d.end!==undefined){menuEnd=d.end;selC=null;$('mHem').hidden=!!curC.part['hem'+(d.end==='end'?'E':'S')];openPop('menu');drawC();return}
-  pushUndo();
+  pushUndo();addMark=null;
   if(d.s!==undefined)selC={k:'s',i:+d.s};
   else if(d.j!==undefined)selC={k:'j',i:+d.j};
   else selC={k:'h',e:d.h};
@@ -769,7 +770,7 @@ $('csk').addEventListener('click',e=>{
 });
 $('mAdd').onclick=()=>{const e=menuEnd;$('cpop').hidden=true;addAt(e)};
 $('mSym').onclick=()=>symCopy(menuEnd);
-$('mHem').onclick=()=>{pushUndo();const e=menuEnd==='end'?'E':'S';curC.part['hem'+e]={l:15,s:1};selC={k:'h',e};markFresh('iH');showEd();focusEd()};
+$('mHem').onclick=()=>{pushUndo();const e=menuEnd==='end'?'E':'S';curC.part['hem'+e]={l:15,s:1};selC={k:'h',e};markFresh('iH');setAdd();showEd();focusEd()};
 $('mCancel').onclick=()=>closePop();
 $('iA').addEventListener('input',e=>{const i=jIdx();if(i<0)return;const v=parseFloat(e.target.value);if(isNaN(v)||v<0)return;const P=curC.part,j=P.joints[i],dc=(a,sg)=>(a<0.5?180:(180-a)*sg),o=(j.a===''||isNaN(+j.a))?90:+j.a,nw=Math.min(180,v);j.a=nw;
   // the anchor segment keeps its direction: if it lies beyond this joint, turn the whole drawing back by the change
@@ -788,6 +789,7 @@ $('delS').onclick=()=>{const i=sIdx(),P=curC.part;if(i<0||P.segs.length<2)return
   if(axisJ===dj)axisJ=null;else if(axisJ!==null&&axisJ>dj)axisJ--;closePop()};
 $('delH').onclick=()=>{if(selC&&selC.k==='h')curC.part['hem'+selC.e]=null;closePop()};
 $('cedok').onclick=()=>closePop();
+$('cundo').onclick=()=>{if(!addMark||!addMark.snap)return;const m=addMark;undoS.length=Math.max(0,m.n);redoS=[];fresh=null;menuEnd=null;applySnap(m.snap)};
 $('iA').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(selC&&selC.k==='p'){$('iL').focus();$('iL').select()}else closePop()}});
 ['iL','iH'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();closePop()}}));
 const nrm=a=>{a=a%360;return a>180?a-360:a<=-180?a+360:a};
@@ -823,7 +825,7 @@ $('clists').addEventListener('click',e=>{const t=e.target,x=t.dataset;
   else if(x.dl!==undefined)two(t,'Точно?',()=>{curC.lists.splice(+x.dl,1);clists()})});
 $('addCList').onclick=()=>{curC.lists.push({c:'',rows:[{l:'',q:''}]});clists()};
 function loadC(){
-  $('cclr').value=curC.clr;selC=null;axisJ=null;autoAxis=false;undoS=[];redoS=[];updUndo();menuEnd=null;$('cpop').hidden=true;view={z:1,cx:170,cy:95};viewPre=null;drawC();clists();
+  $('cclr').value=curC.clr;selC=null;axisJ=null;autoAxis=false;undoS=[];redoS=[];addMark=null;updUndo();menuEnd=null;$('cpop').hidden=true;view={z:1,cx:170,cy:95};viewPre=null;drawC();clists();
   const e=editing!==null&&et==='cust';
   $('addC').hidden=e;$('saveC').hidden=!e;$('cancelC').hidden=!e;
   const m=tplEdit!==null;['tSave','tReset','tDel'].forEach(id=>$(id).hidden=!m);$('cTitle').textContent=T(m?'Шаблон':'Произвольные детали');
