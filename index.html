@@ -619,6 +619,7 @@ function chainSvg(part,o){
       else{const r=11,A=[v[0]+u1[0]*r,v[1]+u1[1]*r],B=[v[0]+u2[0]*r,v[1]+u2[1]*r],sw=(u1[0]*u2[1]-u1[1]*u2[0])>0?1:0;
         h+=`<path d="M${f(A[0])} ${f(A[1])} A${r} ${r} 0 0 ${sw} ${f(B[0])} ${f(B[1])}" fill="none" stroke="${c}" stroke-width="1.1"/>`}
       if(!(on&&o.edit))h+=txt(lc[0],lc[1]+4,a+'°',c,11);
+      if(o.edit&&!(on&&o.edit))hit+=`<rect data-j="${i}" x="${f(lc[0]-20)}" y="${f(lc[1]-9)}" width="40" height="20" fill="transparent"/>`;
     }
     if(o.edit)hit+=`<circle data-j="${i}" cx="${f(v[0])}" cy="${f(v[1])}" r="14" fill="transparent"/>`;
   });
@@ -637,7 +638,7 @@ function chainSheet(part){return `<svg viewBox="0 0 340 190" style="width:115mm;
 let addMark=null,axisJ=null,menuEnd=null,autoAxis=false,undoS=[],redoS=[],view={z:1,cx:170,cy:95},viewPre=null,fresh=null;
 const jIdx=()=>selC?(selC.k==='j'?selC.i:selC.k==='p'?selC.j:-1):-1;
 const sIdx=()=>selC?(selC.k==='s'?selC.i:selC.k==='p'?selC.s:-1):-1;
-function applyView(){const v=view,w=340/v.z,h=190/v.z,e=selC?150:0;v.cx=Math.max(w/2-e,Math.min(340-w/2+e,v.cx));v.cy=Math.max(h/2-e,Math.min(190-h/2+e,v.cy));$('csk').setAttribute('viewBox',`${v.cx-w/2} ${v.cy-h/2} ${w} ${h}`)}
+function applyView(){const v=view;$('csk').style.touchAction=v.z>1.001?'none':'pan-x pan-y';const w=340/v.z,h=190/v.z,e=selC?150:0;v.cx=Math.max(w/2-e,Math.min(340-w/2+e,v.cx));v.cy=Math.max(h/2-e,Math.min(190-h/2+e,v.cy));$('csk').setAttribute('viewBox',`${v.cx-w/2} ${v.cy-h/2} ${w} ${h}`)}
 let labs={s:[],h:{},j:[]};
 function drawC(){
   if(selC&&!viewPre)viewPre={z:view.z,cx:view.cx,cy:view.cy};
@@ -794,19 +795,34 @@ $('iA').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if
 ['iL','iH'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();closePop()}}));
 const nrm=a=>{a=a%360;return a>180?a-360:a<=-180?a+360:a};
 const flipAll=()=>{curC.part.joints.forEach(j=>{j.s=-(j.s||1)});['hemS','hemE'].forEach(k=>{if(curC.part[k])curC.part[k].s=-(curC.part[k].s||1)})};
-$('rotL').onclick=()=>{pushUndo();autoAxis=false;curC.part.rot=nrm((curC.part.rot||0)-5);drawC()};
-$('rotR').onclick=()=>{pushUndo();autoAxis=false;curC.part.rot=nrm((curC.part.rot||0)+5);drawC()};
+$('rotL').onclick=()=>{pushUndo();autoAxis=false;curC.part.rot=nrm((curC.part.rot||0)-1);drawC()};
+$('rotR').onclick=()=>{pushUndo();autoAxis=false;curC.part.rot=nrm((curC.part.rot||0)+1);drawC()};
 $('mH').onclick=()=>{pushUndo();autoAxis=false;curC.part.rot=nrm(180-(curC.part.rot||0));flipAll();drawC()};
 $('mV').onclick=()=>{pushUndo();autoAxis=false;curC.part.rot=nrm(-(curC.part.rot||0));flipAll();drawC()};
 $('zIn').onclick=()=>{view.z=Math.min(8,view.z*1.4);drawC()};
 $('zOut').onclick=()=>{view.z=Math.max(1,view.z/1.4);drawC()};
 $('zFit').onclick=()=>{view={z:1,cx:170,cy:95};drawC()};
 let pinch=null;
-const pInfo=e=>{const a=e.touches[0],b=e.touches[1];return{d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2}};
-$('csk').addEventListener('touchstart',e=>{if(e.touches.length===2)pinch=pInfo(e)},{passive:true});
-$('csk').addEventListener('touchmove',e=>{if(e.touches.length===2&&pinch){e.preventDefault();const n=pInfo(e),r=$('csk').getBoundingClientRect();
-  view.z=Math.max(1,Math.min(8,view.z*n.d/pinch.d));const k=r.width/(340/view.z);view.cx-=(n.x-pinch.x)/k;view.cy-=(n.y-pinch.y)/k;pinch=n;drawC()}},{passive:false});
-$('csk').addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null});
+const pInfo=e=>{const a=e.touches[0],b=e.touches[1];return{d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,a:Math.atan2(b.clientY-a.clientY,b.clientX-a.clientX)*180/Math.PI}};
+let pinchUndo=false,pan1=null,gm=null,gz=0,gr=0;
+let tgt=null;
+function onTS(e){if(e.touches.length===2){pinch=pInfo(e);pinchUndo=false;pan1=null;gm=null;gz=0;gr=0}else if(e.touches.length===1)pan1={x:e.touches[0].clientX,y:e.touches[0].clientY,on:false};
+  const t=e.target;if(t&&t!==tgt&&t!==$('csk')){if(tgt){tgt.removeEventListener('touchmove',onTMd);tgt.removeEventListener('touchend',onTEd);tgt.removeEventListener('touchcancel',onTEd)}tgt=t;t.addEventListener('touchmove',onTMd,{passive:false});t.addEventListener('touchend',onTEd);t.addEventListener('touchcancel',onTEd)}}
+function onTMd(e){if(!e.target.isConnected)onTM(e)}
+function onTEd(e){if(!e.target.isConnected)onTE(e)}
+function onTM(e){if(e.touches.length===1&&pan1&&view.z>1.001){const t=e.touches[0],dx=t.clientX-pan1.x,dy=t.clientY-pan1.y;
+  if(!pan1.on&&Math.hypot(dx,dy)<8)return;pan1.on=true;e.preventDefault();const k=$('csk').getBoundingClientRect().width/(340/view.z);view.cx-=dx/k;view.cy-=dy/k;pan1.x=t.clientX;pan1.y=t.clientY;drawC();return}
+  if(e.touches.length===2&&pinch){e.preventDefault();const n=pInfo(e),r=$('csk').getBoundingClientRect();
+  let da=n.a-pinch.a;if(da>180)da-=360;if(da<-180)da+=360;
+  if(!gm){gz+=Math.abs(n.d-pinch.d);gr+=n.d*Math.abs(da)*Math.PI/180;if(gz>10||gr>10)gm=gz>=gr?'z':'r'}
+  if(gm==='z')view.z=Math.max(1,Math.min(8,view.z*n.d/pinch.d));
+  if(gm==='r'&&Math.abs(da)>0.05){if(!pinchUndo){pushUndo();pinchUndo=true}autoAxis=false;curC.part.rot=nrm((curC.part.rot||0)+da)}
+  pinch=n;drawC()}}
+function onTE(e){if(e.touches.length<2)pinch=null;if(e.touches.length===0)pan1=null}
+$('csk').addEventListener('touchstart',onTS,{passive:true});
+$('csk').addEventListener('touchmove',onTM,{passive:false});
+$('csk').addEventListener('touchend',onTE);
+$('csk').addEventListener('touchcancel',onTE);
 $('cclr').addEventListener('input',e=>{const t=e.target,p=t.selectionStart;t.value=t.value.toUpperCase();t.setSelectionRange(p,p);curC.clr=t.value});
 function clists(){
   $('clists').innerHTML=curC.lists.map((L,li)=>`<div style="margin-bottom:16px">
